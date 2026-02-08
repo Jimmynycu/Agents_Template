@@ -1,0 +1,19 @@
+# Agent and System files
+.agent/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+
+# Project specific
+docs/research/
+!docs/plan/MASTER_PLAN.md
+!docs/progress/PROGRESS.md
+!docs/specs/
+!docs/specs/*.md
