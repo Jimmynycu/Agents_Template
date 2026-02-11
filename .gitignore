@@ -1,19 +1,24 @@
-# Agent and System files
-.agent/
-.DS_Store
-Thumbs.db
-
-# Python
+# Dependencies
 __pycache__/
-*.py[cod]
-*$py.class
-venv/
-env/
-.env
+*.pyc
+*.pyo
 
-# Project specific
-docs/research/
-!docs/plan/MASTER_PLAN.md
-!docs/progress/PROGRESS.md
-!docs/specs/
-!docs/specs/*.md
+# Environment
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Agent skills/config (not project code)
+.agent/
+
+# Runtime data
+agents/runtime/instances/
+data/
+
+# OS
+Thumbs.db
+.DS_Store

@@ -1,0 +1,23 @@
+# Token pricing per model (USD per million tokens)
+# Used by Engine._calculate_cost() for cost tracking.
+
+claude-sonnet-4-20250514:
+  input_per_million: 3.00
+  output_per_million: 15.00
+
+claude-3-5-haiku-20241022:
+  input_per_million: 1.00
+  output_per_million: 5.00
+
+gpt-4o:
+  input_per_million: 2.50
+  output_per_million: 10.00
+
+gpt-4o-mini:
+  input_per_million: 0.15
+  output_per_million: 0.60
+
+# Local models (free)
+llama3:
+  input_per_million: 0.00
+  output_per_million: 0.00

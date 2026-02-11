@@ -1,0 +1,24 @@
+# Minimal config (Levels 1-3) — only api_key and model required
+claude:
+  api_key: "${ANTHROPIC_API_KEY}"
+  model: "claude-sonnet-4-20250514"
+
+openai:
+  api_key: "${OPENAI_API_KEY}"
+  model: "gpt-4o"
+
+local:
+  base_url: "http://localhost:11434"
+  model: "llama3"
+
+# === Optional Level 4 fields (see operations.md §6 for full spec) ===
+# claude:
+#   api_key: "${ANTHROPIC_API_KEY}"
+#   model: "claude-sonnet-4-20250514"
+#   rate_limits:                     # Optional, Level 4 only
+#     tokens_per_minute: 100000
+#     requests_per_minute: 1000
+#     concurrent_requests: 10
+#
+# global_rate_limits:                # Optional, Level 4 only
+#   monthly_budget_usd: 100

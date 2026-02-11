@@ -1,0 +1,16 @@
+providers:
+  primary: tavily
+  fallback:
+    - serper
+    - duckduckgo  # No API key needed, last resort
+
+tavily:
+  api_key: "${TAVILY_API_KEY}"
+  timeout_seconds: 10
+
+serper:
+  api_key: "${SERPER_API_KEY}"
+  timeout_seconds: 10
+
+# If all providers fail, return error with helpful message
+on_all_fail: "error"  # or "empty" to return empty results

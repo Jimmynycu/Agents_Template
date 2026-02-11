@@ -1,0 +1,46 @@
+# Agent Configuration — Main config file
+# Precedence: Runtime args > Blueprint > agent.yaml > providers.yaml
+
+# Default provider and model
+default_provider: claude
+model: claude-sonnet-4-20250514
+
+# Default scaling level
+scaling_level: 1      # 1=single, 2=router, 3=orchestrator, 4=production
+
+# Execution limits
+max_turns: 15
+
+# Debug mode
+debug: false
+
+# Memory backend
+memory:
+  backend: in_memory   # in_memory | chromadb
+  embedding_model: text-embedding-3-small
+  chunk_size: 512
+  chunk_overlap: 50
+
+# Router configuration (Level 2+)
+router:
+  confidence_threshold: 0.7
+  categories:
+    - name: coding
+      description: "Programming, debugging, and code review tasks"
+    - name: research
+      description: "Information lookup, analysis, and synthesis"
+    - name: creative
+      description: "Creative writing, brainstorming, and ideation"
+    - name: general
+      description: "General conversation and Q&A"
+
+# Checkpoints (Level 4)
+checkpoints:
+  enabled: false
+  transport: stdin           # stdin | webhook
+  cost_threshold_usd: 1.0
+
+# Observability
+logging:
+  level: INFO
+  format: json

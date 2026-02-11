@@ -1,8 +1,8 @@
 # Enterprise Agent Template System - Master Plan
 
-> **Version:** 2.0  
+> **Version:** 2.5  
 > **Created:** 2026-02-08  
-> **Last Updated:** 2026-02-08 23:14  
+> **Last Updated:** 2026-02-11 14:04  
 > **Status:** 🟡 In Planning
 
 ---
@@ -173,6 +173,47 @@ AgentOutput = {
 }
 ```
 
+> **Who constructs `AgentOutput`? (fixes #6):**
+> The **Engine** constructs `AgentOutput` after the strategy finishes execution.
+> `Response` (from `types.md` §2) is the raw LLM return. The Engine transforms it:
+>
+> ```python
+> # In Engine.run_full() — after strategy.execute() returns:
+> def _build_output(self, response: Response, context: Context,
+>                   start_time: float) -> dict:
+>     """
+>     NOTE (fixes #2): self._all_tool_calls is a List[ToolCall] that
+>     accumulates every tool call made during a single run_full() invocation.
+>     It is populated by the strategy during its execution loop (each
+>     time the LLM emits tool_calls, they are appended to this list).
+>     It is reset to [] at the start of each run_full() call.
+>     """
+>     return {
+>         "response": response.content,
+>         "metadata": {
+>             "sources_used": context.shared_state.get("sources", []),
+>             "tools_called": [tc.name for tc in self._all_tool_calls],
+>             "tokens_used": response.usage.total_tokens,
+>             "duration_ms": int((time.time() - start_time) * 1000),
+>             "provider": response.model,
+>             "scaling_level": self.config.get("scaling_level", 1),
+>         },
+>         "artifacts": context.shared_state.get("artifacts", []),
+>         "debug": {
+>             "thought_process": context.shared_state.get("thoughts", []),
+>             "tool_calls": [tc.__dict__ for tc in self._all_tool_calls],
+>         }
+>     }
+> ```
+>
+> `AgentInput` (from `types.md` §7) is the validated input. The full flow is:
+> `AgentInput → Engine.run_full() → _build_context() → Strategy.execute() → Response → Engine._build_output() → AgentOutput dict`
+>
+> **Two entry points (fixes #1):**
+> - `Engine.run(user_message, context)` — Low-level. Caller builds Context manually.
+> - `Engine.run_full(agent_input)` — High-level. Engine builds Context, runs strategy, returns dict.
+>   `main.py` always uses `run_full()`. See [operations.md](../specs/operations.md) §12 for full implementation.
+
 ### 4.3 Core Type Definitions
 
 > **📖 Read:** [types.md](../specs/types.md)
@@ -229,7 +270,8 @@ f:\Agents_Template\
 ├── 📁 config/
 │   ├── agent.yaml                # Main agent configuration
 │   ├── providers.yaml            # LLM provider configurations
-│   └── extensions.yaml           # Which extensions to load
+│   ├── extensions.yaml           # Which extensions to load (📖 see operations.md §16)
+│   └── pricing.yaml              # Token pricing per provider/model (📖 see operations.md §7)
 │
 ├── 📁 core/
 │   ├── __init__.py
@@ -239,7 +281,8 @@ f:\Agents_Template\
 │   │   ├── provider.py           # 📖 Implement from interfaces.md
 │   │   ├── tool.py               # 📖 Implement from interfaces.md
 │   │   ├── memory.py             # 📖 Implement from interfaces.md
-│   │   └── extension.py          # 📖 Implement from interfaces.md
+│   │   ├── extension.py          # 📖 Implement from interfaces.md
+│   │   └── skill.py              # 📖 Implement from interfaces.md §5
 │   ├── engine.py                 # Main orchestration loop
 │   ├── registry.py               # Dynamic extension loader
 │   ├── bus.py                    # Event bus (📖 see operations.md)
@@ -260,8 +303,11 @@ f:\Agents_Template\
 │
 ├── 📁 agents/
 │   ├── 📁 blueprints/
-│   │   └── research_agent.yaml
-│   └── 📁 runtime/               # 📖 See operations.md for purpose
+│   │   └── research_agent.yaml   # 📖 See §5.1 below for schema
+│   └── 📁 runtime/               # 📖 See operations.md §10 for purpose
+│
+├── 📁 prompts/
+│   └── system_prompts.yaml       # Reusable system prompts by agent type
 │
 ├── 📁 tests/
 ├── main.py
@@ -279,13 +325,14 @@ f:\Agents_Template\
 | Step | File | Reference |
 |------|------|-----------|
 | 1.1 | `core/types.py` | 📖 [types.md](../specs/types.md) |
-| 1.2 | `core/interfaces/provider.py` | 📖 [interfaces.md](../specs/interfaces.md) §1 |
-| 1.3 | `core/interfaces/tool.py` | 📖 [interfaces.md](../specs/interfaces.md) §2 |
-| 1.4 | `core/interfaces/memory.py` | 📖 [interfaces.md](../specs/interfaces.md) §3 |
-| 1.5 | `core/interfaces/extension.py` | 📖 [interfaces.md](../specs/interfaces.md) §4 |
-| 1.6 | `core/state.py` | Basic state management |
-| 1.7 | `core/bus.py` | 📖 [operations.md](../specs/operations.md) §5 |
-| 1.8 | `core/registry.py` | Extension loader |
+| 1.2 | `core/interfaces/extension.py` | 📖 [interfaces.md](../specs/interfaces.md) §1 |
+| 1.3 | `core/interfaces/provider.py` | 📖 [interfaces.md](../specs/interfaces.md) §2 |
+| 1.4 | `core/interfaces/tool.py` | 📖 [interfaces.md](../specs/interfaces.md) §3 |
+| 1.5 | `core/interfaces/memory.py` | 📖 [interfaces.md](../specs/interfaces.md) §4 |
+| 1.6 | `core/interfaces/skill.py` | 📖 [interfaces.md](../specs/interfaces.md) §5 |
+| 1.7 | `core/state.py` | Basic state management |
+| 1.8 | `core/bus.py` | 📖 [operations.md](../specs/operations.md) §5 |
+| 1.9 | `core/registry.py` | 📖 [interfaces.md](../specs/interfaces.md) §6 |
 
 **Verification:** `pytest tests/test_interfaces.py` passes
 
@@ -324,6 +371,7 @@ f:\Agents_Template\
 | 4.2 | `core/engine.py` | Add routing (Level 2) |
 | 4.3 | `core/engine.py` | Add workers (Level 3) - 📖 [operations.md](../specs/operations.md) §1 |
 | 4.4 | `core/engine.py` | Add production (Level 4) - 📖 [operations.md](../specs/operations.md) §3,6,7,8,9 |
+| 4.5 | `config/pricing.yaml` | Token pricing per provider/model - 📖 [operations.md](../specs/operations.md) §7 |
 
 **Verification:** End-to-end test with mock provider
 
@@ -333,12 +381,258 @@ f:\Agents_Template\
 
 | Step | File | Description |
 |------|------|-------------|
-| 5.1 | `agents/blueprints/research_agent.yaml` | Agent config |
-| 5.2 | `config/agent.yaml` | Main config |
-| 5.3 | `config/extensions.yaml` | Extension list |
-| 5.4 | `main.py` | Entry point |
+| 5.1 | `agents/blueprints/research_agent.yaml` | 📖 See §5.1 Blueprint Schema below |
+| 5.2 | `prompts/system_prompts.yaml` | System prompts for agent types |
+| 5.3 | `config/agent.yaml` | Main config |
+| 5.4 | `config/extensions.yaml` | Extension list |
+| 5.5 | `main.py` | Entry point |
 
 **Verification:** Full research query succeeds
+
+#### 5.5 main.py Entry Point Specification (fixes #18)
+
+> **Purpose:** `main.py` is the CLI entry point. It parses arguments, loads config,
+> initializes the Engine, and runs the agent.
+>
+> **NOTE (fixes #12):** All three commands (`research`, `chat`, `list-blueprints`)
+> and the `--test` flag are fully handled below.
+
+```python
+# main.py
+import argparse
+import asyncio
+import yaml
+import sys
+from pathlib import Path
+from core.engine import Engine
+from core.registry import Registry
+from core.types import AgentInput, AgentInputConfig
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Enterprise Agent Template")
+    # Audit #9: command is optional (nargs="?") so --test works without it
+    parser.add_argument("command", nargs="?", default=None,
+                        choices=["research", "chat", "list-blueprints"],
+                        help="Command to run")
+    parser.add_argument("message", nargs="?", default=None,
+                        help="User message (required for research/chat)")
+    parser.add_argument("--blueprint", default="research_agent",
+                        help="Blueprint name (default: research_agent)")
+    parser.add_argument("--provider", default=None,
+                        help="Override LLM provider")
+    parser.add_argument("--model", default=None,
+                        help="Override model")
+    parser.add_argument("--level", type=int, default=None,
+                        help="Override scaling level (1-4)")
+    parser.add_argument("--output", choices=["markdown", "json", "html"],
+                        default=None, help="Output format")
+    parser.add_argument("--debug", action="store_true",
+                        help="Enable debug output")
+    parser.add_argument("--test", action="store_true",
+                        help="Run integration self-test")
+    parser.add_argument("--session", default=None,
+                        help="Session ID for multi-turn chat (audit #7)")
+    return parser.parse_args()
+
+async def main():
+    args = parse_args()
+    
+    # Handle --test before anything else (fixes #12)
+    if args.test:
+        from tests.integration import run_self_test
+        success = await run_self_test()
+        sys.exit(0 if success else 1)
+    
+    # Load configs
+    project_root = Path(__file__).parent
+    agent_config = yaml.safe_load((project_root / "config/agent.yaml").read_text())
+    extensions_config = yaml.safe_load((project_root / "config/extensions.yaml").read_text())
+    
+    # Handle list-blueprints (no engine needed) (fixes #12)
+    if args.command == "list-blueprints":
+        blueprints_dir = project_root / "agents" / "blueprints"
+        for bp in sorted(blueprints_dir.glob("*.yaml")):
+            data = yaml.safe_load(bp.read_text())
+            print(f"  {data.get('name', bp.stem):20s} - {data.get('description', 'No description')}")
+        return
+    
+    # Audit #9: command is required for non-test usage
+    if not args.command:
+        print("Error: command is required. Use: research, chat, or list-blueprints", file=sys.stderr)
+        sys.exit(1)
+    
+    # Commands that require a message (research, chat)
+    if not args.message:
+        print(f"Error: '{args.command}' requires a message argument.", file=sys.stderr)
+        sys.exit(1)
+    
+    # Apply CLI overrides (highest precedence, see operations.md §15)
+    if args.level:
+        agent_config["scaling_level"] = args.level
+    if args.provider:
+        agent_config["default_provider"] = args.provider
+    if args.model:  # Fixes #13: --model is now applied
+        agent_config["model"] = args.model
+    if args.debug:
+        agent_config["debug"] = True
+    if args.blueprint:
+        agent_config["blueprint"] = args.blueprint
+    
+    # Initialize registry + engine
+    registry = Registry()
+    await registry.discover(extensions_config, project_root)
+    engine = Engine(
+        config=agent_config,
+        registry=registry,
+        project_root=project_root,  # Fixes #14: Engine uses this for StateManager/AgentFactory
+    )
+    await engine.start()  # Audit #3/#19: async init (memory, pricing, blueprint validation)
+    
+    # Build input (audit #6: provider is NOT passed here — it's already
+    # applied to agent_config above via CLI override, so AgentInput doesn't need it)
+    agent_input = AgentInput(
+        message=args.message,
+        config=AgentInputConfig(
+            output_format=args.output or "markdown",
+        )
+    )
+    
+    # Determine session_id for chat continuity (audit #7/#8)
+    session_id = args.session  # None for research (new session each time)
+    if args.command == "chat" and session_id is None:
+        # Chat defaults to a fixed session for conversational continuity
+        session_id = "chat-default"
+    
+    # Run (fixes #1: use run_full which creates Context internally)
+    try:
+        output = await engine.run_full(agent_input, session_id=session_id)
+        print(output["response"])
+    finally:
+        await engine.shutdown()
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+> **Usage examples:**
+> ```bash
+> # Basic research query
+> python main.py research "What are the latest AI agent frameworks?"
+>
+> # Chat mode (same as research but with conversational system prompt)
+> python main.py chat "Explain quantum computing"
+>
+> # List available blueprints
+> python main.py list-blueprints
+>
+> # Use a different provider and model (fixes #13)
+> python main.py research "Compare React vs Vue" --provider openai --model gpt-4o
+>
+> # Run at scaling level 3 (parallel workers)
+> python main.py research "Full market analysis" --level 3
+>
+> # Integration self-test
+> python main.py --test
+> ```
+
+#### 5.1 Blueprint YAML Schema
+
+> **Fixes ambiguity #12.** This is the canonical schema for any `agents/blueprints/*.yaml` file.
+
+```yaml
+# agents/blueprints/research_agent.yaml
+
+# === Identity ===
+name: "research-agent"           # Required. Agent display name
+version: "1.0.0"                 # Required. Semantic version
+description: "AI research assistant that searches, parses, and synthesizes information"
+
+# === LLM Configuration ===
+provider: "claude"               # Required. Which provider to use
+model: "claude-sonnet-4-20250514"        # Required. Model name
+temperature: 0.7                 # Optional. Default: 0.7
+max_tokens: 4096                 # Optional. Default: 4096
+
+# === System Prompt ===
+# Two modes (fixes #20):
+#   1. INLINE: Provide the prompt text directly (multi-line string)
+#   2. REFERENCE: Set to "ref:<name>" to load from prompts/system_prompts.yaml
+#
+# Resolution logic (in Engine):
+#   if system_prompt.startswith("ref:"):
+#       key = system_prompt[4:]  # e.g., "research"
+#       system_prompt = load_yaml("prompts/system_prompts.yaml")[key]["prompt"]
+#
+# Example inline:
+system_prompt: |
+  You are a research assistant. Your job is to:
+  1. Search the web for relevant information
+  2. Parse and analyze documents
+  3. Store findings in memory for later retrieval
+  4. Synthesize findings into clear, well-sourced reports
+  
+  Always cite your sources. Prefer recent information.
+
+# Example reference (alternative to inline above):
+# system_prompt: "ref:research"    # Loads from prompts/system_prompts.yaml
+
+# === Tools (must match registered tool names) ===
+tools:
+  - web_search
+  - doc_parser
+  - vector_store
+
+# === Skills (optional, must match registered skill names) ===
+skills:
+  - research
+
+# === Scaling ===
+scaling_level: 1                 # 1-4, see Architecture §3.2
+
+# === Level 2 Router Config (only if scaling_level >= 2) ===
+# router:                        # See operations.md §1 for full schema
+#   categories: [...]
+
+# === Output Defaults ===
+defaults:
+  output_format: "markdown"      # markdown | json | html
+  max_sources: 10                # Max sources per research task
+  depth: "standard"              # quick | standard | detailed
+
+# === Guardrails ===
+max_iterations: 20               # Max tool calls per request
+max_cost_per_request_usd: 2.0    # Cost cap per request
+timeout_seconds: 300             # Request timeout
+```
+
+> **📖 Config precedence:** When the same field (e.g., `model`, `provider`) appears in
+> multiple config files, resolution follows: Runtime args > Blueprint YAML > agent.yaml > providers.yaml.
+> See [operations.md](../specs/operations.md) §15 for full precedence rules.
+
+#### 5.2 system_prompts.yaml Schema
+
+> **Fixes ambiguity #11.** Reusable prompts referenced by blueprints.
+
+```yaml
+# prompts/system_prompts.yaml
+
+# Each key is a prompt name that blueprints can reference
+research:
+  description: "System prompt for research agents"
+  prompt: |
+    You are a research assistant. Your job is to search, analyze, and synthesize.
+    Always cite sources. Prefer recent information.
+
+analysis:
+  description: "System prompt for document analysis agents"
+  prompt: |
+    You are a document analysis expert. Compare, contrast, and extract insights.
+
+general:
+  description: "General-purpose assistant prompt"
+  prompt: |
+    You are a helpful assistant.
+```
 
 ---
 
@@ -426,18 +720,21 @@ tavily-python>=0.3.0
 chromadb>=0.4.0
 pypdf>=3.0.0
 python-docx>=0.8.0
-sentence-transformers>=2.2.0    # Local embeddings fallback
+markdown>=3.5.0
+sentence-transformers>=2.2.0    # Local embedding fallback
 
 # Infrastructure
 pydantic>=2.0.0
 pyyaml>=6.0.0
 python-dotenv>=1.0.0
 rich>=13.0.0
-jsonschema>=4.20.0              # Tool parameter validation
+jsonschema>=4.20.0              # ITool.validate_params()
+aiohttp>=3.9.0                  # Async HTTP
 
 # Testing
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
+pytest-mock>=3.12.0
 ```
 
 ---
@@ -460,7 +757,15 @@ debug: false
 
 ### providers.yaml
 
+> **Fixes ambiguity #8.** This shows the **minimal required** config.
+> Rate limiting, concurrency, and global budgets are **optional Level 4 fields**.
+> See [operations.md](../specs/operations.md) §6 for the full extended schema.
+>
+> **Model precedence (fixes #21):** If `model` is specified in both `providers.yaml` and
+> `agent.yaml` or a blueprint, the blueprint wins. See [operations.md](../specs/operations.md) §15.
+
 ```yaml
+# Minimal config (Levels 1-3) — only api_key and model required
 claude:
   api_key: "${ANTHROPIC_API_KEY}"
   model: "claude-sonnet-4-20250514"
@@ -468,6 +773,22 @@ claude:
 openai:
   api_key: "${OPENAI_API_KEY}"
   model: "gpt-4o"
+
+local:
+  base_url: "http://localhost:11434"
+  model: "llama3"
+
+# === Optional Level 4 fields (see operations.md §6 for full spec) ===
+# claude:
+#   api_key: "${ANTHROPIC_API_KEY}"
+#   model: "claude-sonnet-4-20250514"
+#   rate_limits:                     # Optional, Level 4 only
+#     tokens_per_minute: 100000
+#     requests_per_minute: 1000
+#     concurrent_requests: 10
+#
+# global_rate_limits:                # Optional, Level 4 only
+#   monthly_budget_usd: 100
 ```
 
 ---
@@ -476,6 +797,11 @@ openai:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-02-11 | 2.5 | Resolved 23 implementation-blocking ambiguities: _all_tool_calls population contract (audit #1), _import_extension() definition (audit #2), IMemory.initialize() never called / async Engine.start() (audit #3/#19), memory.cleanup() in shutdown (audit #4), skill tool tracking limitation documented (audit #5), dead AgentInput.config.provider removed (audit #6), session reuse for chat (audit #7/#8), --test argparse fix (audit #9), doc_parser False note rewrite (audit #10), WebSearch fatal error handling (audit #11), _validate_blueprint() wired (audit #12), WebSearchTool merge note (audit #13), _chunk_text defined (audit #14), _get_parser defined (audit #15), pricing.yaml loading (audit #16), resolve_model wired (audit #17), JSON brace string awareness (audit #18), concrete SearchProviders (audit #20), VectorStoreTool.parameters (audit #21), config.yaml path resolution (audit #22), AgentFactory import fix (audit #23) |
+| 2026-02-11 | 2.4 | Resolved 30 audit ambiguities: run() vs run_full() entry points (#1), _all_tool_calls accumulation (#2), CostTracker constructor (#3), CostTracker.entries init (#4), CostEntry UTC (#5), Event defaults (#6), _load_from_manifest async (#7), regex non-greedy (#8), AgentInstanceStatus enum (#9), IMemory lifecycle (#10), vector_store/IMemory relationship (#11), main.py chat/list-blueprints (#12), main.py --model usage (#13), Context creation (#14), ProductionStrategy bus wiring (#15), CheckpointManager Event (#16), ResultStatus import (#17), web_search methods (#18), blueprint validation (#19), skill trigger evaluation (#20), async health_check (#21), shallow merge warning (#22), MemoryEntry timezone import (#23), Response.to_dict() (#24), doc_parser False (#25), Engine+StateManager wiring (#26/#27), pricing.yaml Phase 4 (#28), _parse_json_safe docs (#29), section cross-refs (#30) |
+| 2026-02-11 | 2.3 | Resolved 20 new ambiguities: MemoryEntry UTC (#1), IProvider.execute Result.data exception (#2), async cleanup (#3), Event UTC (#4), nested JSON regex (#5), AgentOutput→Response mapping (#6), AgentInput type (#7), state.py spec (#8), IMemory config/instantiation (#9), extensions.yaml merge semantics (#10), Registry manifest discovery (#11), doc_parser JSON default (#12), CostTracker model fallback (#13), web_search parameter schema (#14), Strategy constructor injection (#15), SubTaskStatus enum (#16), CheckpointManager constructor (#17), main.py entry point spec (#18), ISkill super() guard (#19), blueprint system_prompt resolution (#20) |
+| 2026-02-11 | 2.2 | Resolved 22 ambiguities: IProvider.execute override (#1), web_search sig (#2), ISkill import (#3), skill.py in tree (#4), save_state docs (#5), UTC datetime (#6), EventBus class (#7), pricing schema (#8), config precedence (#9), router default_category (#10), regex non-greedy (#11), stream text-only (#12), filter rename (#13), engine strategy (#14), SubTask.index (#15), async init (#16), checkpoint transport (#17), extensions.yaml (#18), Result.data constraint (#19), doc_parser spec (#20), model precedence (#21), registry ordering (#22) |
+| 2026-02-10 | 2.1 | Resolved 12 ambiguities: SubTask, AgentInstance, parse_subtasks, ITool/IProvider extends IExtension, Level 2 Router, blueprint schema, system_prompts.yaml, providers.yaml schema clarification |
 | 2026-02-08 | 2.0 | Modularized: extracted code to types.md, interfaces.md, operations.md |
 | 2026-02-08 | 1.1 | Resolved 17 ambiguities |
 | 2026-02-08 | 1.0 | Initial plan created |

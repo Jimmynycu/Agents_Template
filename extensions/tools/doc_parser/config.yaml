@@ -1,0 +1,15 @@
+supported_formats:
+  - pdf         # Uses pypdf
+  - docx        # Uses python-docx
+  - md          # Uses markdown
+  - txt         # Plain text
+
+pdf:
+  extract_images: false
+  max_pages: 100
+
+chunking:
+  enabled: true
+  strategy: "recursive"
+  chunk_size: 512
+  chunk_overlap: 50

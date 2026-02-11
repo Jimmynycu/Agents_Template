@@ -1,0 +1,29 @@
+backend: chromadb
+
+chromadb:
+  persist_directory: "./data/chromadb"
+
+embedding:
+  model: "text-embedding-3-small"
+  provider: "openai"
+  dimensions: 1536
+
+chunking:
+  strategy: "recursive"
+  chunk_size: 512
+  chunk_overlap: 50
+
+collections:
+  default:
+    name: "agent_memory"
+    metadata_schema:
+      source: "string"
+      type: "string"
+      timestamp: "datetime"
+
+  documents:
+    name: "parsed_documents"
+    metadata_schema:
+      filename: "string"
+      page: "integer"
+      format: "string"

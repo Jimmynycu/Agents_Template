@@ -1,0 +1,43 @@
+# Extensions Configuration — Lists which extensions to load
+# The Registry scans only extensions listed here.
+
+providers:
+  - name: claude
+    path: extensions/providers/claude
+    enabled: true
+    config:
+      api_key: "${ANTHROPIC_API_KEY}"
+
+  - name: openai
+    path: extensions/providers/openai
+    enabled: true
+    config:
+      api_key: "${OPENAI_API_KEY}"
+
+  - name: local
+    path: extensions/providers/local
+    enabled: false
+    config:
+      base_url: "http://localhost:11434"
+
+tools:
+  - name: web_search
+    path: extensions/tools/web_search
+    enabled: true
+    config: {}
+
+  - name: doc_parser
+    path: extensions/tools/doc_parser
+    enabled: true
+    config: {}
+
+  - name: vector_store
+    path: extensions/tools/vector_store
+    enabled: true
+    config: {}
+
+skills:
+  - name: research
+    path: extensions/skills/research
+    enabled: true
+    config: {}

@@ -1,0 +1,46 @@
+# Research Agent Blueprint
+# This is a sample agent configuration for research tasks.
+
+name: research_agent
+description: "An AI research assistant that can search the web, parse documents, and synthesize findings into comprehensive reports."
+
+# Provider settings
+provider: claude
+model: claude-sonnet-4-20250514
+
+# Scaling level (1=single, 2=router, 3=orchestrator, 4=production)
+scaling_level: 1
+
+# System prompt
+system_prompt: |
+  You are a research assistant. Your goal is to help users find, analyze,
+  and synthesize information from multiple sources.
+
+  When given a research task:
+  1. Break down the question into searchable queries
+  2. Search for relevant information using available tools
+  3. Parse any documents the user provides
+  4. Store important findings in vector memory for later retrieval
+  5. Synthesize your findings into a clear, well-structured report
+
+  Always cite your sources with URLs when available.
+
+# Tools this agent can use
+tools:
+  - web_search
+  - doc_parser
+  - vector_store
+
+# Skills this agent can trigger
+skills:
+  - research
+
+# Execution limits
+max_turns: 15
+max_tokens: 4096
+temperature: 0.7
+
+# Checkpoints (Level 4 only)
+checkpoints:
+  enabled: false
+  cost_threshold_usd: 1.0
